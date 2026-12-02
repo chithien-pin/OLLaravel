@@ -36,6 +36,11 @@ use function PHPUnit\Framework\isEmpty;
 
 class UsersController extends Controller
 {
+    private function forgetSuggestionRankingCache($userId): void
+    {
+        Cache::forget("suggest_ranking_{$userId}");
+    }
+
     function addCoinsToUserWalletFromAdmin(Request $request){
         $result = Users::where('id', $request->id)->increment('wallet', $request->coins);
         if ($result) {
@@ -437,6 +442,7 @@ class UsersController extends Controller
 
         $user->blocked_users = $request->blocked_users;
         $user->save();
+        $this->forgetSuggestionRankingCache($request->user_id);
 
         $data = Users::with('images')->where('id', $request->user_id)->first();
 
@@ -825,6 +831,7 @@ class UsersController extends Controller
             $my_user->save();
             $user->followers += 1;
             $user->save();
+            $this->forgetSuggestionRankingCache($my_user->id);
         }
 
         // User A (sender) follows User B (accepter)
@@ -841,6 +848,7 @@ class UsersController extends Controller
             $user->save();
             $my_user->followers += 1;
             $my_user->save();
+            $this->forgetSuggestionRankingCache($user->id);
         }
 
         // 4. Delete the notification from User B's list (so Accept/Decline buttons disappear)
@@ -2706,6 +2714,7 @@ class UsersController extends Controller
                     $following->my_user_id = (int) $request->my_user_id;
                     $following->user_id = (int) $request->user_id;
                     $following->save();
+                    $this->forgetSuggestionRankingCache($request->my_user_id);
 
                     $followingCount = $fromUserQuery->where('id', $request->my_user_id)->first();
                     $followingCount->following += 1;
@@ -3104,6 +3113,7 @@ class UsersController extends Controller
                     $userNotification->each->delete();
 
                     $followingList->delete();
+                    $this->forgetSuggestionRankingCache($request->my_user_id);
 
                     // Remove friendship if exists (unfollow breaks mutual follow)
                     $wasFriend = Friend::removeFriendship((int) $request->my_user_id, (int) $request->user_id);
@@ -4127,6 +4137,7 @@ class UsersController extends Controller
         if (!empty($followingInserts)) {
             try {
                 FollowingList::insert($followingInserts);
+                $this->forgetSuggestionRankingCache($myUserId);
                 
                 // Batch insert notifications
                 UserNotification::insert($notificationInserts);
@@ -4248,6 +4259,7 @@ class UsersController extends Controller
                 FollowingList::where('my_user_id', $myUserId)
                            ->whereIn('user_id', $unfollowDeletes)
                            ->delete();
+                $this->forgetSuggestionRankingCache($myUserId);
 
                 // Update following count for the requesting user
                 $fromUser->following = max(0, $fromUser->following - $successCount);
